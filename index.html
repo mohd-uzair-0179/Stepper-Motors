@@ -1,0 +1,1199 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DLD CEP-4: 4×(4→1) MUX Channel Selector for Stepper Motor Control</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            lab: {
+              bg: '#090d16',
+              panel: '#101726',
+              card: '#151f33',
+              border: '#24324d',
+              accent: '#38bdf8',
+              emerald: '#10b981',
+              amber: '#f59e0b',
+              rose: '#f43f5e',
+              violet: '#a78bfa',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #090d16;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Custom subtle scrollbars for tables & signal buses */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0d1322;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #273756;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #384f7a;
+    }
+    .glow-high {
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.35);
+    }
+    .glow-cyan {
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.32);
+    }
+    .glow-amber {
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.32);
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
+  <!-- Top Engineering Lab Header -->
+  <header class="border-b border-lab-border bg-lab-panel/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-start sm:items-center gap-3">
+        <div class="p-2.5 rounded-xl bg-sky-500/10 border border-sky-400/30 text-sky-400 shrink-0">
+          <!-- Inline SVG Logic/Stepper Emblem -->
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="4" width="7" height="16" rx="1.5" />
+            <path d="M10 8h4l4 4-4 4h-4" />
+            <circle cx="19" cy="12" r="2" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/30">
+              CEP-3 + CEP-4 Integrated
+            </span>
+            <span class="text-xs font-mono text-slate-400">74HC238 • OR Matrices • 4×(4→1) MUX</span>
+          </div>
+          <h1 class="text-lg sm:text-xl font-bold text-white tracking-tight mt-0.5">
+            DLD CEP-4: 4×(4→1) MUX Channel Selector for Stepper Motor Control
+          </h1>
+        </div>
+      </div>
+
+      <!-- Live Summary Badges -->
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <div id="badge-step" class="px-3 py-1.5 rounded-lg bg-lab-card border border-lab-border text-slate-200">
+          STEP: <span class="text-sky-400 font-bold">0 (000)</span>
+        </div>
+        <div id="badge-mux" class="px-3 py-1.5 rounded-lg bg-lab-card border border-lab-border text-slate-200">
+          SELECT: <span class="text-amber-400 font-bold">S1S0=00 → FS1</span>
+        </div>
+        <div id="badge-coils" class="px-3 py-1.5 rounded-lg bg-lab-card border border-lab-border text-slate-200">
+          COILS: <span class="text-emerald-400 font-bold">CA</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <!-- Status Banner / Notification Bar (replaces alert/confirm) -->
+    <div id="status-banner" class="hidden rounded-xl px-4 py-2.5 text-xs sm:text-sm font-mono border border-sky-500/30 bg-sky-500/10 text-sky-200 flex items-center justify-between gap-2">
+      <span id="status-banner-text">Simulation ready.</span>
+      <button id="btn-dismiss-banner" type="button" class="text-sky-300 hover:text-white px-2 py-0.5 rounded">✕</button>
+    </div>
+
+    <!-- Top Control Grid: Step/Address Controls + MUX Channel Selector -->
+    <section class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+      <!-- 1. Interactive Step / Address Controls (6 cols) -->
+      <div class="xl:col-span-6 rounded-2xl bg-lab-panel border border-lab-border p-4 sm:p-5 flex flex-col justify-between gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold uppercase tracking-wider text-sky-400 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+              1. Step &amp; Address Controls (74HC238)
+            </h2>
+            <p class="text-xs text-slate-400 mt-0.5">Toggle A2, A1, A0 (000–111) or step clock across sequence states 0–7.</p>
+          </div>
+          <div class="text-right font-mono">
+            <div class="text-xs text-slate-400">DECIMAL STEP</div>
+            <div id="dec-step-display" class="text-xl font-bold text-white">0 <span class="text-xs font-normal text-sky-400">(Y0)</span></div>
+          </div>
+        </div>
+
+        <!-- Address Toggles A2, A1, A0 -->
+        <div class="grid grid-cols-3 gap-3">
+          <!-- A2 -->
+          <button id="toggle-A2" type="button" aria-pressed="false"
+            class="addr-btn group rounded-xl p-3.5 border border-lab-border bg-lab-card hover:border-sky-400/60 transition text-left flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between w-full">
+              <span class="font-mono text-xs font-semibold text-slate-400 group-hover:text-slate-200">A2 (MSB)</span>
+              <span id="pill-A2" class="font-mono text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">0 = LOW</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span id="val-A2" class="font-mono text-2xl font-bold text-slate-300">0</span>
+              <span class="text-xs text-slate-400">Click to toggle</span>
+            </div>
+          </button>
+
+          <!-- A1 -->
+          <button id="toggle-A1" type="button" aria-pressed="false"
+            class="addr-btn group rounded-xl p-3.5 border border-lab-border bg-lab-card hover:border-sky-400/60 transition text-left flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between w-full">
+              <span class="font-mono text-xs font-semibold text-slate-400 group-hover:text-slate-200">A1 (MID)</span>
+              <span id="pill-A1" class="font-mono text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">0 = LOW</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span id="val-A1" class="font-mono text-2xl font-bold text-slate-300">0</span>
+              <span class="text-xs text-slate-400">Click to toggle</span>
+            </div>
+          </button>
+
+          <!-- A0 -->
+          <button id="toggle-A0" type="button" aria-pressed="false"
+            class="addr-btn group rounded-xl p-3.5 border border-lab-border bg-lab-card hover:border-sky-400/60 transition text-left flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between w-full">
+              <span class="font-mono text-xs font-semibold text-slate-400 group-hover:text-slate-200">A0 (LSB)</span>
+              <span id="pill-A0" class="font-mono text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">0 = LOW</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span id="val-A0" class="font-mono text-2xl font-bold text-slate-300">0</span>
+              <span class="text-xs text-slate-400">Click to toggle</span>
+            </div>
+          </button>
+        </div>
+
+        <!-- Step +1, Auto Clock, Speed Slider, Reset -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-lab-border/70">
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-step-plus" type="button"
+              class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.99] text-slate-950 font-semibold text-xs sm:text-sm font-mono transition flex items-center gap-1.5">
+              <span>Step +1</span>
+              <span>→</span>
+            </button>
+
+            <button id="btn-auto-clock" type="button" aria-pressed="false"
+              class="px-3.5 py-2 rounded-xl bg-lab-card hover:bg-slate-800 border border-lab-border text-slate-100 font-semibold text-xs sm:text-sm font-mono transition flex items-center gap-2">
+              <span id="clock-indicator" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+              <span id="clock-label">Auto Clock: OFF</span>
+            </button>
+
+            <button id="btn-reset" type="button"
+              class="px-3 py-2 rounded-xl bg-lab-card hover:bg-rose-500/15 hover:border-rose-500/40 hover:text-rose-200 border border-lab-border text-slate-300 text-xs sm:text-sm font-mono transition">
+              Reset (000)
+            </button>
+          </div>
+
+          <!-- Speed Control -->
+          <div class="flex items-center gap-2.5 bg-lab-card px-3 py-2 rounded-xl border border-lab-border">
+            <label for="clock-speed" class="text-xs font-mono text-slate-400 whitespace-nowrap">Speed:</label>
+            <input id="clock-speed" type="range" min="150" max="1500" step="50" value="650"
+              class="w-24 sm:w-28 accent-sky-400 cursor-pointer" />
+            <span id="clock-speed-val" class="text-xs font-mono text-sky-300 w-14 text-right">650ms</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Interactive MUX Channel Selector Controls (6 cols) -->
+      <div class="xl:col-span-6 rounded-2xl bg-lab-panel border border-lab-border p-4 sm:p-5 flex flex-col justify-between gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold uppercase tracking-wider text-amber-400 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+              2. 4×(4→1) MUX Channel Selector (S1, S0)
+            </h2>
+            <p class="text-xs text-slate-400 mt-0.5">Select drive mode routed simultaneously to all four coil MUXes (CA, CB, CC, CD).</p>
+          </div>
+          <div class="font-mono text-xs px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300" id="active-mode-pill">
+            ACTIVE: FS1 (1-COIL)
+          </div>
+        </div>
+
+        <!-- S1 and S0 Toggle Switches -->
+        <div class="grid grid-cols-2 gap-3">
+          <button id="toggle-S1" type="button" aria-pressed="false"
+            class="sel-btn rounded-xl p-3 border border-lab-border bg-lab-card hover:border-amber-400/60 transition flex items-center justify-between">
+            <div>
+              <div class="font-mono text-xs text-slate-400">SELECT BIT S1</div>
+              <div id="val-S1" class="font-mono text-2xl font-bold text-slate-200 mt-0.5">0</div>
+            </div>
+            <span id="pill-S1" class="font-mono text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700">0 = LOW</span>
+          </button>
+
+          <button id="toggle-S0" type="button" aria-pressed="false"
+            class="sel-btn rounded-xl p-3 border border-lab-border bg-lab-card hover:border-amber-400/60 transition flex items-center justify-between">
+            <div>
+              <div class="font-mono text-xs text-slate-400">SELECT BIT S0</div>
+              <div id="val-S0" class="font-mono text-2xl font-bold text-slate-200 mt-0.5">0</div>
+            </div>
+            <span id="pill-S0" class="font-mono text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700">0 = LOW</span>
+          </button>
+        </div>
+
+        <!-- Quick Mode Preset Buttons -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <button id="preset-00" data-s1="0" data-s0="0" type="button"
+            class="preset-btn rounded-xl p-2.5 border text-left transition flex flex-col justify-between gap-1">
+            <span class="font-mono text-[11px] font-bold text-sky-300">S1S0 = 00</span>
+            <span class="font-mono text-xs font-semibold text-white">FS1</span>
+            <span class="text-[11px] text-slate-400 leading-tight">Full Step 1-Coil</span>
+          </button>
+
+          <button id="preset-01" data-s1="0" data-s0="1" type="button"
+            class="preset-btn rounded-xl p-2.5 border text-left transition flex flex-col justify-between gap-1">
+            <span class="font-mono text-[11px] font-bold text-emerald-300">S1S0 = 01</span>
+            <span class="font-mono text-xs font-semibold text-white">FS2</span>
+            <span class="text-[11px] text-slate-400 leading-tight">Full Step 2-Coil</span>
+          </button>
+
+          <button id="preset-10" data-s1="1" data-s0="0" type="button"
+            class="preset-btn rounded-xl p-2.5 border text-left transition flex flex-col justify-between gap-1">
+            <span class="font-mono text-[11px] font-bold text-violet-300">S1S0 = 10</span>
+            <span class="font-mono text-xs font-semibold text-white">HA</span>
+            <span class="text-[11px] text-slate-400 leading-tight">Half Stepper</span>
+          </button>
+
+          <button id="preset-11" data-s1="1" data-s0="1" type="button"
+            class="preset-btn rounded-xl p-2.5 border text-left transition flex flex-col justify-between gap-1">
+            <span class="font-mono text-[11px] font-bold text-rose-300">S1S0 = 11</span>
+            <span class="font-mono text-xs font-semibold text-white">X (Unused)</span>
+            <span class="text-[11px] text-slate-400 leading-tight">All Outputs 0</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Middle Grid: Signal Flow & Logic Visualization (7 cols) + Stepper Motor Animation (5 cols) -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- 3. Live Signal Flow & Logic Visualization (7 cols) -->
+      <div class="lg:col-span-7 rounded-2xl bg-lab-panel border border-lab-border p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              3. Live Signal Flow: 74HC238 → OR Matrices → 4×(4→1) MUX
+            </h2>
+            <p class="text-xs text-slate-400 mt-0.5">Real-time logic levels (<span class="font-mono text-emerald-400">1 = HIGH</span>, <span class="font-mono text-slate-500">0 = LOW</span>) across decoder, OR gates, and multiplexers.</p>
+          </div>
+          <span class="font-mono text-xs text-slate-400">EN: E1'=0, E2'=0, E3=1</span>
+        </div>
+
+        <!-- Stage A: 74HC238 Decoder Outputs Y0..Y7 -->
+        <div class="rounded-xl bg-lab-card border border-lab-border p-3.5">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="font-mono text-xs font-semibold text-sky-300">STAGE A • 74HC238 DECODER OUTPUTS (Y0–Y7)</span>
+            <span id="decoder-active-label" class="font-mono text-xs text-emerald-400 font-semibold">Active: Y0</span>
+          </div>
+          <div id="decoder-outputs-grid" class="grid grid-cols-4 sm:grid-cols-8 gap-2">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- Stage B: OR Gate Matrices (FS1, FS2, HA) -->
+        <div class="rounded-xl bg-lab-card border border-lab-border p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-xs font-semibold text-violet-300">STAGE B • CEP-3 OR GATE MATRICES (FS1, FS2, HA)</span>
+            <span class="text-[11px] font-mono text-slate-400">Sum-of-Products per Coil</span>
+          </div>
+          <div id="or-matrices-container" class="space-y-2.5">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- Stage C: Four 4->1 MUXes (CA, CB, CC, CD) -->
+        <div class="rounded-xl bg-lab-card border border-lab-border p-3.5">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="font-mono text-xs font-semibold text-amber-300">STAGE C • 4×(4→1) MUX CHANNEL OUTPUTS Y(CA..CD)</span>
+            <span id="mux-channel-label" class="font-mono text-xs text-amber-300">Selected Input: I0 (FS1)</span>
+          </div>
+          <div id="mux-units-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Animated Stepper Motor Visualization (5 cols) -->
+      <div class="lg:col-span-5 rounded-2xl bg-lab-panel border border-lab-border p-4 sm:p-5 flex flex-col justify-between gap-4">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold uppercase tracking-wider text-sky-400 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+              4. Animated Stepper Motor
+            </h2>
+            <p class="text-xs text-slate-400 mt-0.5">Stator coils CA (Top), CB (Right), CC (Bottom), CD (Left) &amp; magnetic rotor.</p>
+          </div>
+          <div class="text-right font-mono">
+            <div class="text-[11px] text-slate-400">ROTOR ANGLE</div>
+            <div id="rotor-angle-readout" class="text-sm font-bold text-sky-300">270.0° (N)</div>
+          </div>
+        </div>
+
+        <!-- Responsive Canvas Container -->
+        <div class="relative w-full aspect-square max-h-[380px] mx-auto rounded-2xl bg-[#0b101d] border border-lab-border overflow-hidden flex items-center justify-center">
+          <canvas id="stepper-canvas" class="w-full h-full block"></canvas>
+        </div>
+
+        <!-- Coil Energization Readout Cards -->
+        <div class="grid grid-cols-4 gap-2 font-mono text-center">
+          <div id="coil-card-CA" class="rounded-xl p-2 border border-lab-border bg-lab-card transition">
+            <div class="text-[11px] text-slate-400">CA (Top)</div>
+            <div id="coil-val-CA" class="text-base font-bold text-slate-400 mt-0.5">0</div>
+          </div>
+          <div id="coil-card-CB" class="rounded-xl p-2 border border-lab-border bg-lab-card transition">
+            <div class="text-[11px] text-slate-400">CB (Right)</div>
+            <div id="coil-val-CB" class="text-base font-bold text-slate-400 mt-0.5">0</div>
+          </div>
+          <div id="coil-card-CC" class="rounded-xl p-2 border border-lab-border bg-lab-card transition">
+            <div class="text-[11px] text-slate-400">CC (Bot)</div>
+            <div id="coil-val-CC" class="text-base font-bold text-slate-400 mt-0.5">0</div>
+          </div>
+          <div id="coil-card-CD" class="rounded-xl p-2 border border-lab-border bg-lab-card transition">
+            <div class="text-[11px] text-slate-400">CD (Left)</div>
+            <div id="coil-val-CD" class="text-base font-bold text-slate-400 mt-0.5">0</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Truth / Step Sequence Table (000 through 111) -->
+    <section class="rounded-2xl bg-lab-panel border border-lab-border p-4 sm:p-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold uppercase tracking-wider text-sky-400 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+            5. Truth &amp; Step Sequence Table (States 000–111)
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Click any row to jump directly to that address (A2 A1 A0). Active mode column and current step row are highlighted.</p>
+        </div>
+        <div class="flex items-center gap-2 text-xs font-mono">
+          <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">1 = HIGH</span>
+          <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">0 = LOW</span>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto rounded-xl border border-lab-border">
+        <table class="w-full text-left border-collapse font-mono text-xs sm:text-[13px]">
+          <thead>
+            <tr class="bg-lab-card text-slate-300 border-b border-lab-border">
+              <th class="py-2.5 px-3">Step</th>
+              <th class="py-2.5 px-3">A2 A1 A0</th>
+              <th class="py-2.5 px-3">Active Y</th>
+              <th id="th-FS1" class="py-2.5 px-3 border-l border-lab-border">FS1 (CA CB CC CD)</th>
+              <th id="th-FS2" class="py-2.5 px-3 border-l border-lab-border">FS2 (CA CB CC CD)</th>
+              <th id="th-HA" class="py-2.5 px-3 border-l border-lab-border">HA (CA CB CC CD)</th>
+              <th class="py-2.5 px-3 border-l border-lab-border text-amber-300">Active MUX Out</th>
+            </tr>
+          </thead>
+          <tbody id="sequence-table-body" class="divide-y divide-lab-border/70">
+            <!-- Populated by JS -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /**
+     * DLD CEP-4: 4x(4->1) MUX Channel Selector for Stepper Motor Control
+     * Single-file simulation engine with state management, logic equations,
+     * interactive controls, truth/sequence table, and animated canvas motor.
+     */
+    (function () {
+      'use strict';
+
+      // --- Application State ---
+      const state = {
+        step: 0,            // 0..7 (A2, A1, A0)
+        s1: 0,              // 0 or 1
+        s0: 0,              // 0 or 1
+        autoClock: false,   // Play/pause state
+        clockMs: 650,       // Interval ms
+        clockTimer: null,
+        // Motor animation state (angles in degrees, 0 = right, -90 = top, 90 = bottom, 180 = left)
+        currentAngleDeg: -90,
+        targetAngleDeg: -90,
+        hasMagneticTorque: true
+      };
+
+      const COILS = ['CA', 'CB', 'CC', 'CD'];
+
+      // Logic definitions for each mode across steps 0..7
+      // Each entry is a 4-bit string or array [CA, CB, CC, CD]
+      const LOGIC_EQUATIONS = {
+        FS1: {
+          name: 'Full Stepper 1-Coil (FS1)',
+          short: 'FS1',
+          selectCode: '00',
+          formulas: {
+            CA: { expr: 'Y0 + Y4', terms: [0, 4] },
+            CB: { expr: 'Y1 + Y5', terms: [1, 5] },
+            CC: { expr: 'Y2 + Y6', terms: [2, 6] },
+            CD: { expr: 'Y3 + Y7', terms: [3, 7] }
+          }
+        },
+        FS2: {
+          name: 'Full Stepper 2-Coil (FS2)',
+          short: 'FS2',
+          selectCode: '01',
+          formulas: {
+            CA: { expr: 'Y0 + Y1 + Y6 + Y7', terms: [0, 1, 6, 7] },
+            CB: { expr: 'Y0 + Y1 + Y2 + Y3', terms: [0, 1, 2, 3] },
+            CC: { expr: 'Y2 + Y3 + Y4 + Y5', terms: [2, 3, 4, 5] },
+            CD: { expr: 'Y4 + Y5 + Y6 + Y7', terms: [4, 5, 6, 7] }
+          }
+        },
+        HA: {
+          name: 'Half Stepper (HA)',
+          short: 'HA',
+          selectCode: '10',
+          formulas: {
+            CA: { expr: 'Y0 + Y1 + Y7', terms: [0, 1, 7] },
+            CB: { expr: 'Y1 + Y2 + Y3', terms: [1, 2, 3] },
+            CC: { expr: 'Y3 + Y4 + Y5', terms: [3, 4, 5] },
+            CD: { expr: 'Y5 + Y6 + Y7', terms: [5, 6, 7] }
+          }
+        },
+        X: {
+          name: 'Unused / Outputs 0 (X)',
+          short: 'X',
+          selectCode: '11',
+          formulas: {
+            CA: { expr: '0 (GND)', terms: [] },
+            CB: { expr: '0 (GND)', terms: [] },
+            CC: { expr: '0 (GND)', terms: [] },
+            CD: { expr: '0 (GND)', terms: [] }
+          }
+        }
+      };
+
+      // --- Non-blocking Banner Helper (never uses alert/confirm) ---
+      function showBanner(message, tone = 'info') {
+        const banner = document.getElementById('status-banner');
+        const textEl = document.getElementById('status-banner-text');
+        if (!banner || !textEl) return;
+        textEl.textContent = message;
+        banner.classList.remove('hidden');
+      }
+
+      function hideBanner() {
+        const banner = document.getElementById('status-banner');
+        if (banner) banner.classList.add('hidden');
+      }
+
+      // --- Pure Logic Computation ---
+      function getAddressBits(stepVal) {
+        return {
+          A2: (stepVal >> 2) & 1,
+          A1: (stepVal >> 1) & 1,
+          A0: stepVal & 1
+        };
+      }
+
+      function getDecoderOutputs(stepVal) {
+        // 74HC238 active-HIGH decoded output for step 0..7
+        const y = Array(8).fill(0);
+        if (stepVal >= 0 && stepVal <= 7) {
+          y[stepVal] = 1;
+        }
+        return y;
+      }
+
+      function computeMatrixForMode(modeKey, decoderY) {
+        const modeDef = LOGIC_EQUATIONS[modeKey];
+        const result = {};
+        for (const coil of COILS) {
+          const terms = modeDef.formulas[coil].terms;
+          const active = terms.some((idx) => decoderY[idx] === 1) ? 1 : 0;
+          result[coil] = active;
+        }
+        return result;
+      }
+
+      function getSelectedModeKey(s1, s0) {
+        const code = `${s1}${s0}`;
+        if (code === '00') return 'FS1';
+        if (code === '01') return 'FS2';
+        if (code === '10') return 'HA';
+        return 'X';
+      }
+
+      function computeSystemSnapshot(stepVal, s1, s0) {
+        const bits = getAddressBits(stepVal);
+        const y = getDecoderOutputs(stepVal);
+        const fs1 = computeMatrixForMode('FS1', y);
+        const fs2 = computeMatrixForMode('FS2', y);
+        const ha = computeMatrixForMode('HA', y);
+        const x = { CA: 0, CB: 0, CC: 0, CD: 0 };
+
+        const selectedMode = getSelectedModeKey(s1, s0);
+        const muxOut = {};
+        for (const coil of COILS) {
+          if (selectedMode === 'FS1') muxOut[coil] = fs1[coil];
+          else if (selectedMode === 'FS2') muxOut[coil] = fs2[coil];
+          else if (selectedMode === 'HA') muxOut[coil] = ha[coil];
+          else muxOut[coil] = x[coil];
+        }
+
+        return { bits, y, fs1, fs2, ha, x, selectedMode, muxOut };
+      }
+
+      // --- Magnetic Vector & Target Rotor Angle ---
+      function updateRotorTarget(muxOut) {
+        // Coil directions in standard canvas coordinates (+x right, +y down):
+        // CA (Top): (0, -1)
+        // CB (Right): (+1, 0)
+        // CC (Bottom): (0, +1)
+        // CD (Left): (-1, 0)
+        const vx = muxOut.CB - muxOut.CD;
+        const vy = muxOut.CC - muxOut.CA;
+
+        if (vx === 0 && vy === 0) {
+          state.hasMagneticTorque = false;
+          return;
+        }
+
+        state.hasMagneticTorque = true;
+        const desiredDeg = (Math.atan2(vy, vx) * 180) / Math.PI; // -180..180
+
+        // Find shortest angular delta from currentAngleDeg so rotation is smooth
+        let diff = ((desiredDeg - state.currentAngleDeg + 540) % 360) - 180;
+        state.targetAngleDeg = state.currentAngleDeg + diff;
+      }
+
+      // --- UI Rendering ---
+      function renderBadgeStyle(el, isHigh) {
+        if (!el) return;
+        if (isHigh) {
+          el.className = 'font-mono text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+          el.textContent = '1 = HIGH';
+        } else {
+          el.className = 'font-mono text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700';
+          el.textContent = '0 = LOW';
+        }
+      }
+
+      function renderControls(snap) {
+        const binStr = `${snap.bits.A2}${snap.bits.A1}${snap.bits.A0}`;
+        const selStr = `${state.s1}${state.s0}`;
+        const modeInfo = LOGIC_EQUATIONS[snap.selectedMode];
+
+        // Header badges
+        document.getElementById('badge-step').innerHTML =
+          `STEP: <span class="text-sky-400 font-bold">${state.step} (${binStr})</span>`;
+        document.getElementById('badge-mux').innerHTML =
+          `SELECT: <span class="text-amber-400 font-bold">S1S0=${selStr} → ${modeInfo.short}</span>`;
+
+        const activeCoilsList = COILS.filter((c) => snap.muxOut[c] === 1);
+        document.getElementById('badge-coils').innerHTML =
+          `COILS: <span class="text-emerald-400 font-bold">${activeCoilsList.length ? activeCoilsList.join(', ') : 'NONE'}</span>`;
+
+        // Decimal step readout
+        document.getElementById('dec-step-display').innerHTML =
+          `${state.step} <span class="text-xs font-normal text-sky-400">(Y${state.step})</span>`;
+
+        // Address toggles
+        for (const bitName of ['A2', 'A1', 'A0']) {
+          const val = snap.bits[bitName];
+          const btn = document.getElementById(`toggle-${bitName}`);
+          const valEl = document.getElementById(`val-${bitName}`);
+          const pillEl = document.getElementById(`pill-${bitName}`);
+
+          btn.setAttribute('aria-pressed', String(val === 1));
+          valEl.textContent = String(val);
+          renderBadgeStyle(pillEl, val === 1);
+
+          if (val === 1) {
+            btn.classList.add('border-sky-400/70', 'bg-sky-500/10', 'glow-cyan');
+            valEl.className = 'font-mono text-2xl font-bold text-sky-300';
+          } else {
+            btn.classList.remove('border-sky-400/70', 'bg-sky-500/10', 'glow-cyan');
+            valEl.className = 'font-mono text-2xl font-bold text-slate-300';
+          }
+        }
+
+        // S1 & S0 toggles
+        for (const [sName, sVal] of [['S1', state.s1], ['S0', state.s0]]) {
+          const btn = document.getElementById(`toggle-${sName}`);
+          const valEl = document.getElementById(`val-${sName}`);
+          const pillEl = document.getElementById(`pill-${sName}`);
+
+          btn.setAttribute('aria-pressed', String(sVal === 1));
+          valEl.textContent = String(sVal);
+          renderBadgeStyle(pillEl, sVal === 1);
+
+          if (sVal === 1) {
+            btn.classList.add('border-amber-400/70', 'bg-amber-500/10', 'glow-amber');
+            valEl.className = 'font-mono text-2xl font-bold text-amber-300';
+          } else {
+            btn.classList.remove('border-amber-400/70', 'bg-amber-500/10', 'glow-amber');
+            valEl.className = 'font-mono text-2xl font-bold text-slate-200';
+          }
+        }
+
+        // Preset buttons highlight
+        document.querySelectorAll('.preset-btn').forEach((btn) => {
+          const pS1 = Number(btn.dataset.s1);
+          const pS0 = Number(btn.dataset.s0);
+          const isMatch = pS1 === state.s1 && pS0 === state.s0;
+          btn.className = isMatch
+            ? 'preset-btn rounded-xl p-2.5 border border-amber-400 bg-amber-500/15 glow-amber text-left transition flex flex-col justify-between gap-1'
+            : 'preset-btn rounded-xl p-2.5 border border-lab-border bg-lab-card hover:border-slate-500 text-left transition flex flex-col justify-between gap-1';
+        });
+
+        document.getElementById('active-mode-pill').textContent = `ACTIVE: ${modeInfo.name.toUpperCase()}`;
+
+        // Auto clock button visual state
+        const clockBtn = document.getElementById('btn-auto-clock');
+        const clockDot = document.getElementById('clock-indicator');
+        const clockLabel = document.getElementById('clock-label');
+        clockBtn.setAttribute('aria-pressed', String(state.autoClock));
+        if (state.autoClock) {
+          clockDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse';
+          clockLabel.textContent = 'Auto Clock: ON';
+          clockBtn.classList.add('border-emerald-400/60', 'bg-emerald-500/10');
+        } else {
+          clockDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-500';
+          clockLabel.textContent = 'Auto Clock: OFF';
+          clockBtn.classList.remove('border-emerald-400/60', 'bg-emerald-500/10');
+        }
+      }
+
+      function renderSignalFlow(snap) {
+        // Stage A: Y0..Y7
+        document.getElementById('decoder-active-label').textContent = `Active: Y${state.step}`;
+        const yGrid = document.getElementById('decoder-outputs-grid');
+        yGrid.innerHTML = snap.y
+          .map((bit, idx) => {
+            const high = bit === 1;
+            return `
+              <div class="rounded-lg p-2 border text-center font-mono transition ${
+                high
+                  ? 'bg-emerald-500/15 border-emerald-400 text-emerald-200 glow-high'
+                  : 'bg-lab-panel/70 border-lab-border/80 text-slate-500'
+              }">
+                <div class="text-[11px] font-semibold">Y${idx}</div>
+                <div class="text-base font-bold mt-0.5">${bit}</div>
+                <div class="text-[10px] opacity-80">${high ? 'HIGH' : 'LOW'}</div>
+              </div>
+            `;
+          })
+          .join('');
+
+        // Stage B: OR Gate Matrices for FS1, FS2, HA
+        const orContainer = document.getElementById('or-matrices-container');
+        const modesToShow = ['FS1', 'FS2', 'HA'];
+        orContainer.innerHTML = modesToShow
+          .map((mKey) => {
+            const mDef = LOGIC_EQUATIONS[mKey];
+            const mVals = snap[mKey.toLowerCase()];
+            const isSelected = snap.selectedMode === mKey;
+
+            const coilPills = COILS.map((coil) => {
+              const cVal = mVals[coil];
+              const expr = mDef.formulas[coil].expr;
+              const high = cVal === 1;
+              return `
+                <div class="rounded-lg px-2.5 py-1.5 border font-mono flex items-center justify-between gap-2 ${
+                  high
+                    ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-200'
+                    : 'bg-lab-panel/80 border-lab-border text-slate-400'
+                }">
+                  <div>
+                    <div class="text-[11px] font-bold">${coil} <span class="font-normal text-[10px] opacity-75">(${expr})</span></div>
+                  </div>
+                  <span class="text-xs font-bold px-1.5 py-0.5 rounded ${
+                    high ? 'bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-400'
+                  }">${cVal}</span>
+                </div>
+              `;
+            }).join('');
+
+            return `
+              <div class="rounded-xl p-2.5 border transition ${
+                isSelected
+                  ? 'border-amber-400/70 bg-amber-500/5'
+                  : 'border-lab-border/80 bg-lab-panel/50'
+              }">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="font-mono text-xs font-semibold ${isSelected ? 'text-amber-300' : 'text-slate-300'}">
+                    ${mDef.name} ${isSelected ? '• ROUTED TO MUX' : ''}
+                  </span>
+                  <span class="font-mono text-[11px] text-slate-400">
+                    [${COILS.map((c) => mVals[c]).join(' ')}]
+                  </span>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  ${coilPills}
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+        // Stage C: Four 4->1 MUXes
+        const selCode = `${state.s1}${state.s0}`;
+        const inputIndexMap = { '00': 0, '01': 1, '10': 2, '11': 3 };
+        const activeInputIdx = inputIndexMap[selCode];
+        const activeInputNames = ['FS1', 'FS2', 'HA', 'X(0)'];
+
+        document.getElementById('mux-channel-label').textContent =
+          `S1S0=${selCode} → Input I${activeInputIdx} (${activeInputNames[activeInputIdx]})`;
+
+        const muxGrid = document.getElementById('mux-units-grid');
+        muxGrid.innerHTML = COILS.map((coil) => {
+          const inputs = [snap.fs1[coil], snap.fs2[coil], snap.ha[coil], 0];
+          const outVal = snap.muxOut[coil];
+          const isHigh = outVal === 1;
+
+          const inputChips = inputs
+            .map((inBit, idx) => {
+              const isChosen = idx === activeInputIdx;
+              return `
+                <span class="px-1.5 py-0.5 rounded text-[11px] font-mono border ${
+                  isChosen
+                    ? 'border-amber-400 bg-amber-400/20 text-amber-200 font-bold'
+                    : 'border-slate-800 bg-slate-900/70 text-slate-500'
+                }">
+                  I${idx}:${activeInputNames[idx]}=${inBit}
+                </span>
+              `;
+            })
+            .join('');
+
+          return `
+            <div class="rounded-xl p-3 border transition flex flex-col justify-between gap-2 ${
+              isHigh
+                ? 'border-emerald-400/70 bg-emerald-500/10 glow-high'
+                : 'border-lab-border bg-lab-panel/75'
+            }">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-xs font-bold text-slate-200">4→1 MUX (${coil})</span>
+                <span class="font-mono text-xs px-2 py-0.5 rounded-md font-bold ${
+                  isHigh
+                    ? 'bg-emerald-400 text-slate-950'
+                    : 'bg-slate-800 text-slate-400 border border-slate-700'
+                }">
+                  Y(${coil}) = ${outVal} (${isHigh ? 'HIGH' : 'LOW'})
+                </span>
+              </div>
+              <div class="flex flex-wrap gap-1">
+                ${inputChips}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        // Coil status cards under canvas
+        for (const coil of COILS) {
+          const val = snap.muxOut[coil];
+          const card = document.getElementById(`coil-card-${coil}`);
+          const valEl = document.getElementById(`coil-val-${coil}`);
+          valEl.textContent = String(val);
+
+          if (val === 1) {
+            card.className = 'rounded-xl p-2 border border-emerald-400 bg-emerald-500/15 glow-high transition';
+            valEl.className = 'text-base font-bold text-emerald-300 mt-0.5';
+          } else {
+            card.className = 'rounded-xl p-2 border border-lab-border bg-lab-card transition';
+            valEl.className = 'text-base font-bold text-slate-500 mt-0.5';
+          }
+        }
+      }
+
+      function renderSequenceTable(snap) {
+        const tbody = document.getElementById('sequence-table-body');
+        const rows = [];
+
+        // Highlight active mode header column
+        for (const mKey of ['FS1', 'FS2', 'HA']) {
+          const th = document.getElementById(`th-${mKey}`);
+          if (!th) continue;
+          if (snap.selectedMode === mKey) {
+            th.className = 'py-2.5 px-3 border-l border-lab-border text-amber-300 bg-amber-500/10';
+          } else {
+            th.className = 'py-2.5 px-3 border-l border-lab-border text-slate-300';
+          }
+        }
+
+        for (let s = 0; s < 8; s++) {
+          const rowSnap = computeSystemSnapshot(s, state.s1, state.s0);
+          const bin = `${rowSnap.bits.A2}${rowSnap.bits.A1}${rowSnap.bits.A0}`;
+          const isCurrent = s === state.step;
+
+          const fmtCoils = (obj) => COILS.map((c) => obj[c]).join(' ');
+          const activeOutStr = COILS.map((c) => rowSnap.muxOut[c]).join(' ');
+
+          rows.push(`
+            <tr data-step="${s}" class="seq-row cursor-pointer transition ${
+              isCurrent
+                ? 'bg-sky-500/15 text-white font-semibold'
+                : 'hover:bg-lab-card/80 text-slate-300'
+            }">
+              <td class="py-2 px-3">
+                <span class="inline-flex items-center gap-1.5">
+                  ${isCurrent ? '<span class="w-2 h-2 rounded-full bg-sky-400"></span>' : ''}
+                  ${s}
+                </span>
+              </td>
+              <td class="py-2 px-3">${bin}</td>
+              <td class="py-2 px-3">
+                <span class="px-1.5 py-0.5 rounded text-xs ${
+                  isCurrent ? 'bg-sky-400 text-slate-950 font-bold' : 'bg-slate-800 text-slate-400'
+                }">Y${s}</span>
+              </td>
+              <td class="py-2 px-3 border-l border-lab-border/60 ${
+                snap.selectedMode === 'FS1' ? 'text-amber-200 bg-amber-500/5' : ''
+              }">${fmtCoils(rowSnap.fs1)}</td>
+              <td class="py-2 px-3 border-l border-lab-border/60 ${
+                snap.selectedMode === 'FS2' ? 'text-amber-200 bg-amber-500/5' : ''
+              }">${fmtCoils(rowSnap.fs2)}</td>
+              <td class="py-2 px-3 border-l border-lab-border/60 ${
+                snap.selectedMode === 'HA' ? 'text-amber-200 bg-amber-500/5' : ''
+              }">${fmtCoils(rowSnap.ha)}</td>
+              <td class="py-2 px-3 border-l border-lab-border/60 font-bold ${
+                rowSnap.muxOut.CA || rowSnap.muxOut.CB || rowSnap.muxOut.CC || rowSnap.muxOut.CD
+                  ? 'text-emerald-300'
+                  : 'text-slate-500'
+              }">${activeOutStr}</td>
+            </tr>
+          `);
+        }
+
+        tbody.innerHTML = rows.join('');
+
+        // Attach row click handlers to jump to step
+        tbody.querySelectorAll('.seq-row').forEach((tr) => {
+          tr.addEventListener('click', () => {
+            const targetStep = Number(tr.dataset.step);
+            setStep(targetStep);
+          });
+        });
+      }
+
+      // --- Full Simulation Refresh ---
+      function syncSimulation() {
+        const snap = computeSystemSnapshot(state.step, state.s1, state.s0);
+        updateRotorTarget(snap.muxOut);
+        renderControls(snap);
+        renderSignalFlow(snap);
+        renderSequenceTable(snap);
+      }
+
+      function setStep(nextStep) {
+        state.step = ((nextStep % 8) + 8) % 8;
+        syncSimulation();
+      }
+
+      function stepForward() {
+        setStep(state.step + 1);
+      }
+
+      function toggleAutoClock() {
+        state.autoClock = !state.autoClock;
+        if (state.autoClock) {
+          startClockTimer();
+          showBanner(`Auto Clock started (${state.clockMs}ms per step).`);
+        } else {
+          stopClockTimer();
+          showBanner('Auto Clock paused.');
+        }
+        syncSimulation();
+      }
+
+      function startClockTimer() {
+        stopClockTimer();
+        state.clockTimer = window.setInterval(() => {
+          stepForward();
+        }, state.clockMs);
+      }
+
+      function stopClockTimer() {
+        if (state.clockTimer !== null) {
+          window.clearInterval(state.clockTimer);
+          state.clockTimer = null;
+        }
+      }
+
+      // --- Canvas Stepper Motor Renderer ---
+      const canvas = document.getElementById('stepper-canvas');
+      const ctx = canvas.getContext('2d');
+
+      function resizeCanvas() {
+        const rect = canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        const width = Math.max(240, Math.floor(rect.width * dpr));
+        const height = Math.max(240, Math.floor(rect.height * dpr));
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width;
+          canvas.height = height;
+        }
+      }
+
+      function drawMotorFrame() {
+        resizeCanvas();
+        const w = canvas.width;
+        const h = canvas.height;
+        const cx = w / 2;
+        const cy = h / 2;
+        const radius = Math.min(w, h) * 0.44;
+
+        ctx.clearRect(0, 0, w, h);
+
+        // Subtle radial lab grid
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.07)';
+        ctx.lineWidth = Math.max(1, w * 0.0025);
+        for (const rFactor of [0.28, 0.58, 0.88]) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius * rFactor, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.moveTo(cx - radius * 0.95, cy);
+        ctx.lineTo(cx + radius * 0.95, cy);
+        ctx.moveTo(cx, cy - radius * 0.95);
+        ctx.lineTo(cx, cy + radius * 0.95);
+        ctx.stroke();
+        ctx.restore();
+
+        // Outer stator housing ring
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius * 0.84, 0, Math.PI * 2);
+        ctx.fillStyle = '#11192b';
+        ctx.fill();
+        ctx.lineWidth = Math.max(2, w * 0.008);
+        ctx.strokeStyle = '#293b5c';
+        ctx.stroke();
+        ctx.restore();
+
+        // Get live coil outputs
+        const snap = computeSystemSnapshot(state.step, state.s1, state.s0);
+
+        // Four stator poles: CA (top, -90 deg), CB (right, 0 deg), CC (bottom, 90 deg), CD (left, 180 deg)
+        const poles = [
+          { id: 'CA', label: 'CA', sub: 'TOP', deg: -90, energized: snap.muxOut.CA === 1 },
+          { id: 'CB', label: 'CB', sub: 'RIGHT', deg: 0, energized: snap.muxOut.CB === 1 },
+          { id: 'CC', label: 'CC', sub: 'BOT', deg: 90, energized: snap.muxOut.CC === 1 },
+          { id: 'CD', label: 'CD', sub: 'LEFT', deg: 180, energized: snap.muxOut.CD === 1 }
+        ];
+
+        const poleDist = radius * 0.58;
+        const poleW = radius * 0.25;
+        const poleH = radius * 0.22;
+
+        for (const pole of poles) {
+          const rad = (pole.deg * Math.PI) / 180;
+          const px = cx + Math.cos(rad) * poleDist;
+          const py = cy + Math.sin(rad) * poleDist;
+
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(rad + Math.PI / 2);
+
+          // Magnetic glow when energized
+          if (pole.energized) {
+            const grad = ctx.createRadialGradient(0, 0, poleW * 0.1, 0, 0, poleW * 1.35);
+            grad.addColorStop(0, 'rgba(16, 185, 129, 0.45)');
+            grad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(0, 0, poleW * 1.35, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Coil body
+          ctx.fillStyle = pole.energized ? '#065f46' : '#182238';
+          ctx.strokeStyle = pole.energized ? '#34d399' : '#334155';
+          ctx.lineWidth = Math.max(2, w * 0.007);
+          ctx.beginPath();
+          ctx.roundRect(-poleW / 2, -poleH / 2, poleW, poleH, 8);
+          ctx.fill();
+          ctx.stroke();
+
+          // Winding lines inside coil
+          ctx.strokeStyle = pole.energized ? '#6ee7b7' : '#475569';
+          ctx.lineWidth = Math.max(1.5, w * 0.004);
+          for (let i = -2; i <= 2; i++) {
+            const wy = i * (poleH * 0.14);
+            ctx.beginPath();
+            ctx.moveTo(-poleW * 0.35, wy);
+            ctx.lineTo(poleW * 0.35, wy);
+            ctx.stroke();
+          }
+
+          ctx.restore();
+
+          // Pole text label outside/near stator
+          const labelDist = radius * 0.93;
+          const lx = cx + Math.cos(rad) * labelDist;
+          const ly = cy + Math.sin(rad) * labelDist;
+          ctx.save();
+          ctx.font = `700 ${Math.max(11, Math.floor(radius * 0.11))}px "JetBrains Mono", monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = pole.energized ? '#34d399' : '#94a3b8';
+          ctx.fillText(pole.label, lx, ly);
+          ctx.restore();
+        }
+
+        // Smooth angular interpolation toward targetAngleDeg
+        if (state.hasMagneticTorque) {
+          const delta = state.targetAngleDeg - state.currentAngleDeg;
+          state.currentAngleDeg += delta * 0.18;
+        }
+
+        // Inner cavity
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius * 0.36, 0, Math.PI * 2);
+        ctx.fillStyle = '#0c1322';
+        ctx.fill();
+        ctx.strokeStyle = '#253554';
+        ctx.lineWidth = Math.max(2, w * 0.006);
+        ctx.stroke();
+        ctx.restore();
+
+        // Rotating Rotor & North/South Pointer
+        const rotorRad = (state.currentAngleDeg * Math.PI) / 180;
+        const rotorR = radius * 0.27;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rotorRad);
+
+        // Rotor body
+        ctx.beginPath();
+        ctx.arc(0, 0, rotorR, 0, Math.PI * 2);
+        ctx.fillStyle = '#1e293b';
+        ctx.fill();
+        ctx.lineWidth = Math.max(2, w * 0.007);
+        ctx.strokeStyle = state.hasMagneticTorque ? '#38bdf8' : '#64748b';
+        ctx.stroke();
+
+        // North pole pointer arrow (+x in rotated frame)
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(rotorR * 1.18, 0);
+        ctx.lineTo(rotorR * 0.25, -rotorR * 0.42);
+        ctx.lineTo(rotorR * 0.25, rotorR * 0.42);
+        ctx.closePath();
+        ctx.fill();
+
+        // South pole tail (-x in rotated frame)
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath();
+        ctx.arc(-rotorR * 0.45, 0, rotorR * 0.26, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Center shaft cap
+        ctx.beginPath();
+        ctx.arc(0, 0, rotorR * 0.16, 0, Math.PI * 2);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fill();
+
+        ctx.restore();
+
+        // Update digital angle readout
+        const normalizedDeg = (((state.currentAngleDeg % 360) + 360) % 360).toFixed(1);
+        const angleEl = document.getElementById('rotor-angle-readout');
+        if (angleEl) {
+          angleEl.textContent = state.hasMagneticTorque
+            ? `${normalizedDeg}°`
+            : `${normalizedDeg}° (FREE)`;
+        }
+
+        window.requestAnimationFrame(drawMotorFrame);
+      }
+
+      // --- Event Listeners ---
+      function bindEvents() {
+        document.getElementById('toggle-A2').addEventListener('click', () => {
+          setStep(state.step ^ 4);
+        });
+        document.getElementById('toggle-A1').addEventListener('click', () => {
+          setStep(state.step ^ 2);
+        });
+        document.getElementById('toggle-A0').addEventListener('click', () => {
+          setStep(state.step ^ 1);
+        });
+
+        document.getElementById('btn-step-plus').addEventListener('click', () => {
+          stepForward();
+        });
+
+        document.getElementById('btn-auto-clock').addEventListener('click', () => {
+          toggleAutoClock();
+        });
+
+        document.getElementById('btn-reset').addEventListener('click', () => {
+          state.step = 0;
+          state.s1 = 0;
+          state.s0 = 0;
+          state.targetAngleDeg = -90;
+          syncSimulation();
+          showBanner('Reset to Step 0 (A2A1A0 = 000) and MUX Select S1S0 = 00 (FS1).');
+        });
+
+        const speedInput = document.getElementById('clock-speed');
+        const speedLabel = document.getElementById('clock-speed-val');
+        speedInput.addEventListener('input', () => {
+          state.clockMs = Number(speedInput.value);
+          speedLabel.textContent = `${state.clockMs}ms`;
+          if (state.autoClock) {
+            startClockTimer();
+          }
+        });
+
+        document.getElementById('toggle-S1').addEventListener('click', () => {
+          state.s1 = state.s1 ^ 1;
+          syncSimulation();
+        });
+
+        document.getElementById('toggle-S0').addEventListener('click', () => {
+          state.s0 = state.s0 ^ 1;
+          syncSimulation();
+        });
+
+        document.querySelectorAll('.preset-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.s1 = Number(btn.dataset.s1);
+            state.s0 = Number(btn.dataset.s0);
+            syncSimulation();
+          });
+        });
+
+        document.getElementById('btn-dismiss-banner').addEventListener('click', hideBanner);
+
+        window.addEventListener('resize', resizeCanvas);
+      }
+
+      // --- Initialization ---
+      window.addEventListener('load', () => {
+        try {
+          bindEvents();
+          syncSimulation();
+          window.requestAnimationFrame(drawMotorFrame);
+        } catch (err) {
+          showBanner(`Simulation error: ${err.message}`);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
